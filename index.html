@@ -537,6 +537,25 @@ footer.voet{color:var(--zacht)}
   .info-row span{max-width:85ch}
   .mail-delen{grid-template-columns:330px 1fr}
 }
+
+/* ---------- werkoverleg, werkvoorraad en afmelden (W2) ---------- */
+.ov-blok{border:1px solid var(--rand);border-left:4px solid var(--groen-dark);border-radius:var(--radius-sm);padding:12px 14px;background:#fff}
+.ov-blok .checklist{margin:10px 0 4px}
+.ov-veld{display:block;margin-top:12px;font-size:13px;font-weight:600;color:var(--tekst-mid)}
+.ov-veld small{display:block;font-weight:400;color:var(--tekst-licht);margin-top:1px}
+.ov-veld textarea{display:block;width:100%;min-height:92px;margin-top:6px;resize:vertical;font:inherit;font-size:14px;font-weight:400;line-height:1.5;padding:8px 10px;border:1px solid var(--rand-mid);border-radius:7px;background:#fff;color:var(--tekst)}
+.ov-veld textarea:focus,.wv input:focus,.wv select:focus{outline:2px solid var(--groen-dark);outline-offset:0;border-color:var(--groen-dark)}
+.wv-wrap{overflow-x:auto;border:1px solid var(--rand);border-radius:var(--radius-sm);margin-top:8px}
+.wv{width:100%;border-collapse:collapse;font-size:13px;min-width:520px}
+.wv th{text-align:left;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--tekst-licht);background:var(--grijs-licht);padding:7px 9px}
+.wv td{border-top:1px solid var(--rand);padding:6px 9px;vertical-align:middle}
+.wv td.wv-wat b{display:block;font-weight:600}
+.wv td.wv-wat span{color:var(--tekst-licht);font-size:12px}
+.wv input,.wv select{font:inherit;font-size:13px;padding:5px 7px;border:1px solid var(--rand-mid);border-radius:6px;background:#fff;width:100%}
+.wv input{max-width:120px}
+.wv tr.wv-af td{background:var(--groen-licht)}
+.wv-teller{font-size:12px;color:var(--tekst-licht);margin:6px 2px 0}
+.ov-acties{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
 </style>
 </head>
 <body>
@@ -546,7 +565,7 @@ footer.voet{color:var(--zacht)}
     <div class="grootA" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 57.54 60.18" fill="currentColor" fill-rule="evenodd"><path d="M57.44 41.34L52.58 29.63C52.45 29.30 52.06 29.17 51.76 29.34C49.74 30.49 47.67 31.55 45.56 32.54L35.16 0.68C35.03 0.27 34.65 0.00 34.22 0.00L20.36 0.00C19.93 0.00 19.55 0.27 19.42 0.68L0.00 60.18L16.07 60.18C16.84 57.47 17.81 54.04 17.81 54.04C23.90 53.47 29.95 52.34 35.85 50.68C35.85 50.68 37.32 55.91 38.52 60.18L54.59 60.18L49.83 45.63C52.35 44.51 54.82 43.28 57.22 41.96C57.44 41.84 57.54 41.57 57.44 41.34M21.83 39.75L27.30 20.32L32.14 37.51C30.29 38.09 25.78 39.15 21.83 39.75"/></svg></div>
     <span class="label">Kerntaak B1-K2 · Medewerker ICT</span>
     <h1><span class="hero-icoon" aria-hidden="true">🎧</span>Oefenexamens Servicedesk</h1>
-    <p>Draai een dienst op de Servicedesk ICT van Het Verhalenhuis. Verwerk de e-mails en help de klant aan de balie. Registreer alles in TOPdesk.</p>
+    <p>Draai een dienst op de Servicedesk ICT van Het Verhalenhuis. Begin met een werkoverleg, verwerk de e-mails, help de klant aan de balie en houd je werkvoorraad bij. Registreer alles in TOPdesk.</p>
     <div class="hero-sub"><span><i class="ti ti-player-play"></i> Demo: ½ dag</span><span><i class="ti ti-calendar"></i> 6 examendagen</span><span><i class="ti ti-device-desktop"></i> Registreren in TOPdesk</span></div>
   </header>
   <div id="view-overview"></div>
@@ -682,6 +701,83 @@ function eindeHtml(day){
   return '<div class="einde"><i class="ti ti-circle-check" aria-hidden="true"></i><div><b>Dit deel is klaar.</b>Ga verder met '+ander+' (knop bovenaan).</div></div>';
 }
 
+
+/* ---------- werkoverleg, werkvoorraad en afmelden (B1-K2-W2) ----------
+   Per dag bewaard in reg[dagid+'-overleg'] = {afspraken, planning, eind, wv:{m0:{nr,st}, b0:{...}}} */
+var OVERLEG_AGENDA = [
+  'Bespreek welke werkzaamheden er vandaag liggen: het postvak, de balie en het registreren in TOPdesk.',
+  'Vraag naar bijzonderheden: afwezige collega\'s, drukke momenten of klussen die voorgaan.',
+  'Spreek af wanneer en hoe je tussendoor laat weten hoe het ervoor staat.',
+  'Is iets niet duidelijk of zie je een probleem? Benoem het en bedenk samen een werkbare oplossing.',
+  'Vat aan het eind de afspraken samen en controleer of jullie hetzelfde bedoelen (LSD).'
+];
+var WV_STATUS = ['Nog niet opgepakt','In behandeling','Doorgezet naar 2e lijn','On hold','Afgewezen','Afgehandeld','Niet geregistreerd (onbekende gebruiker)'];
+var WV_OPEN = ['Nog niet opgepakt','In behandeling'];
+function wvKlaar(w){ return !!(w && w.st && WV_OPEN.indexOf(w.st)===-1); }
+function ov(day){ var k=hoofd(day).id+'-overleg'; return reg[k] || (reg[k]={afspraken:'',planning:'',eind:'',wv:{}}); }
+function wvRijen(day){
+  day=hoofd(day); var rijen=[];
+  items(day.mail).forEach(function(x,i){ rijen.push({sleutel:'m'+i, kanaal:'Mail '+(i+1)+' · '+tijd(day.mail,i), wie:x.person, wat:x.onderwerp}); });
+  items(day.balieKanaal).forEach(function(x,i){ rijen.push({sleutel:'b'+i, kanaal:'Balie '+ticket(day.balieKanaal,i), wie:x.person, wat:'Baliegesprek'}); });
+  return rijen;
+}
+function wvTeller(day){
+  var o=ov(day), rijen=wvRijen(day), n=rijen.filter(function(rij){ return wvKlaar(o.wv[rij.sleutel]); }).length;
+  return n+' van '+rijen.length+' meldingen zijn doorgezet, afgewezen of afgehandeld.';
+}
+function ovVeld(naam,titel,uitleg,plek,waarde){
+  return '<label class="ov-veld">'+titel+'<small>'+uitleg+'</small><textarea data-ov="'+naam+'" placeholder="'+esc(plek)+'" spellcheck="true">'+esc(waarde||'')+'</textarea></label>';
+}
+function overlegHtml(day){
+  var o=ov(day);
+  return '<div class="ov-blok"><div class="info-row"><i class="ti ti-users" aria-hidden="true"></i><span>Je dienst begint met een kort werkoverleg (± 10 minuten) met je leidinggevende. Je docent of een medestudent speelt die rol. Kijk vooraf hoeveel meldingen er klaarstaan, dan kun je gericht vragen stellen.</span></div>'+
+    '<ul class="checklist">'+OVERLEG_AGENDA.map(function(a){ return '<li><i class="ti ti-point-filled" aria-hidden="true"></i>'+a+'</li>'; }).join('')+'</ul>'+
+    ovVeld('afspraken','Gemaakte afspraken','Wat spreken jullie af? Schrijf het zo op dat je leidinggevende het kan nalezen.','Bijv. Om 10:00 geef ik een tussenstand per mail. Meldingen met een hoge prioriteit pak ik als eerste op.',o.afspraken)+
+    ovVeld('planning','Mijn planning','In welke volgorde pak je je werk op, en wanneer?','Bijv.\n08:00 werkoverleg\n08:15 postvak lezen en prioriteren\n...',o.planning)+'</div>';
+}
+function werkvoorraadHtml(day){
+  var o=ov(day);
+  var body=wvRijen(day).map(function(rij){
+    var w=o.wv[rij.sleutel]||{};
+    return '<tr'+(wvKlaar(w)?' class="wv-af"':'')+'><td class="wv-wat"><b>'+esc(rij.wie)+'</b><span>'+esc(rij.kanaal)+' · '+esc(rij.wat)+'</span></td>'+
+      '<td><input data-wv="'+rij.sleutel+'" data-veld="nr" value="'+esc(w.nr||'')+'" placeholder="TOPdesk-nr" aria-label="TOPdesk-nummer, '+esc(rij.wie)+'"></td>'+
+      '<td><select data-wv="'+rij.sleutel+'" data-veld="st" aria-label="Status, '+esc(rij.wie)+'"><option value="">Kies status</option>'+WV_STATUS.map(function(x){ return '<option'+(w.st===x?' selected':'')+'>'+x+'</option>'; }).join('')+'</select></td></tr>';
+  }).join('');
+  return '<div class="info-row"><i class="ti ti-list-details" aria-hidden="true"></i><span>Houd hier je werkvoorraad bij: zet bij elke melding het TOPdesk-nummer en de status. Zo kun je je leidinggevende op elk moment vertellen hoe het ervoor staat.</span></div>'+
+    '<div class="wv-wrap"><table class="wv"><thead><tr><th>Melding</th><th>TOPdesk-nr</th><th>Status</th></tr></thead><tbody>'+body+'</tbody></table></div>'+
+    '<p class="wv-teller" id="wv-teller">'+wvTeller(day)+'</p>';
+}
+function afmeldenHtml(day){
+  var o=ov(day);
+  return '<div class="ov-blok">'+ovVeld('eind','Wat meld je aan je leidinggevende?','Meld uit jezelf dat je klaar bent: wat is af, wat staat nog open (en waarom), en zijn er bijzonderheden?','Bijv. Mijn dienst zit erop. Afgehandeld: 5 meldingen. Doorgezet: 3. Nog open: ... Bijzonderheden: ...',o.eind)+
+    '<div class="ov-acties"><button class="knop" data-act="kopieeroverleg"><i class="ti ti-copy" aria-hidden="true"></i> Kopieer werkoverleg + werkvoorraad voor je portfolio</button></div></div>';
+}
+function overlegTekst(day){
+  day=hoofd(day); var o=ov(day);
+  var t=['WERKOVERLEG EN WERKVOORRAAD · '+day.num+' · '+day.title, '', 'GEMAAKTE AFSPRAKEN', o.afspraken||'-', '', 'MIJN PLANNING', o.planning||'-', '', 'WERKVOORRAAD'];
+  wvRijen(day).forEach(function(rij){ var w=o.wv[rij.sleutel]||{}; t.push('- '+rij.kanaal+' | '+rij.wie+' | '+rij.wat+' | TOPdesk: '+(w.nr||'-')+' | Status: '+(w.st||'-')); });
+  t.push('', 'AFMELDING BIJ LEIDINGGEVENDE', o.eind||'-');
+  return t.join('\n');
+}
+var ovTimer=null;
+function ovInvoer(e){
+  var el=e.target, wrap=document.getElementById('view-detail');
+  if(!wrap || wrap.hidden || !el.dataset || !(el.dataset.ov || el.dataset.wv)) return;
+  var day=zoekDag(wrap.dataset.dag), o=ov(day);
+  if(el.dataset.ov) o[el.dataset.ov]=el.value;
+  else {
+    var w=o.wv[el.dataset.wv] || (o.wv[el.dataset.wv]={});
+    w[el.dataset.veld]=el.value;
+    if(el.dataset.veld==='st'){
+      var tr=el.closest('tr'); if(tr) tr.classList.toggle('wv-af',wvKlaar(w));
+      var tel=document.getElementById('wv-teller'); if(tel) tel.textContent=wvTeller(day);
+    }
+  }
+  clearTimeout(ovTimer); ovTimer=setTimeout(function(){ bewaar('sd_registraties',reg); },400);
+}
+document.addEventListener('input',ovInvoer);
+document.addEventListener('change',ovInvoer);
+
 /* ---------- overzicht ---------- */
 function toolsHtml(){
   return '<div class="tools-row">'+tools.map(function(t){
@@ -741,9 +837,12 @@ function renderDetail(day,el){
   var body='<div class="section-label">Context</div><div class="info-row"><i class="ti ti-info-circle" aria-hidden="true"></i><span>'+day.intro+'</span></div>'+
     '<div class="section-label">Benodigde documenten</div>'+toolsHtml()+
     '<details class="leerdoelen"><summary>Wat ga je laten zien? ('+LEERDOELEN.length+' punten)</summary><ul class="checklist">'+LEERDOELEN.map(function(l){return '<li><i class="ti ti-arrow-right" aria-hidden="true"></i>'+l+'</li>';}).join('')+'</ul></details>'+
-    '<div class="section-label">Jouw dienst</div>'+tabs+
+    '<div class="section-label">Stap 1 · Werkoverleg met je leidinggevende</div>'+overlegHtml(day)+
+    '<div class="section-label">Stap 2 · Jouw dienst</div>'+tabs+
     '<div class="k-'+sim.type+'"><div class="sim-kop"><div class="section-label">'+simNaam+' · '+items(sim).length+' melding'+(items(sim).length===1?'':'en')+'</div><div class="wissel" role="group" aria-label="Weergave"><button data-act="weergave" data-w="sim" aria-pressed="'+!s(sim.id).lijst+'"><i class="ti ti-sparkles" aria-hidden="true"></i> Praktijk</button><button data-act="weergave" data-w="lijst" aria-pressed="'+s(sim.id).lijst+'"><i class="ti ti-list" aria-hidden="true"></i> Lijst</button></div></div>'+
-    '<div id="sim"></div></div>';
+    '<div id="sim"></div></div>'+
+    '<div class="section-label">Stap 3 · Werkvoorraad</div>'+werkvoorraadHtml(day)+
+    '<div class="section-label">Stap 4 · Afmelden bij je leidinggevende</div>'+afmeldenHtml(day);
   var afr=AFRONDING.map(function(a){return '<li><i class="ti ti-check" aria-hidden="true"></i>'+a+'</li>';}).join('');
   var label=isDone?'<i class="ti ti-check" aria-hidden="true"></i> Afgerond!':'<i class="ti ti-circle-check" aria-hidden="true"></i> Markeer als afgerond';
   el.className='k-dag kl-'+day.id;
@@ -990,6 +1089,11 @@ document.addEventListener('click',function(e){
     if(idx===-1) completed.push(hoofd(day).id); else completed.splice(idx,1);
     bewaar('sd_done',completed); renderDetail(hoofd(day),wrap); return;
   }
+  if(act==='kopieeroverleg'){
+    bewaar('sd_registraties',reg);
+    kopieer(overlegTekst(day)).then(function(ok){ toast(ok?'Gekopieerd! Plak het in je portfolio (bijv. in Word) met Ctrl+V.':'Kopiëren lukte niet automatisch. Probeer het nog eens.'); });
+    return;
+  }
   var st=s(day.id);
   if(act==='weergave'){ st.lijst=b.dataset.w==='lijst'; renderDetail(hoofd(day),wrap); return; }
   if(act==='kanaal'){ hoofd(day).kanaal=b.dataset.k; renderDetail(hoofd(day),wrap); return; }
@@ -1047,7 +1151,7 @@ function toonReset(dagId){
   }).join('');
   resetKaart('<i class="ti ti-refresh" aria-hidden="true"></i> Opnieuw beginnen',
     '<p>Kies wat je opnieuw wilt doen. Je registraties in TOPdesk zelf worden niet aangeraakt, alleen de voortgang op deze pagina.</p>'+opties+
-    '<label class="reset-optie alles"><input type="radio" name="resetkeuze" value="alles"'+(dagId?'':' checked data-autofocus')+'><span><b>Alles opnieuw</b><small>Alle dagen: stempels, e-mailantwoorden, gelezen e-mails en “afgerond”-vinkjes.</small></span></label>'+
+    '<label class="reset-optie alles"><input type="radio" name="resetkeuze" value="alles"'+(dagId?'':' checked data-autofocus')+'><span><b>Alles opnieuw</b><small>Alle dagen: stempels, e-mailantwoorden, gelezen e-mails, werkoverleg, werkvoorraad en “afgerond”-vinkjes.</small></span></label>'+
     '<div class="acties" style="margin-top:12px"><button class="knop gevaar" data-reset="verder">Wissen…</button><button class="knop" data-reset="sluit">Annuleren</button></div>');
 }
 function resetNaam(keuze){ if(keuze==='alles') return 'alle dagen'; var d=zoekDag(keuze); return d.num+' ('+d.title+')'; }
@@ -1066,7 +1170,7 @@ function sluitReset(){
 function voerResetUit(keuze){
   if(keuze==='alles'){ completed=[]; reg={}; ui={}; }
   else {
-    [keuze+'-mail', keuze+'-balie'].forEach(function(k){ delete reg[k]; delete ui[k]; });
+    [keuze+'-mail', keuze+'-balie', keuze+'-overleg'].forEach(function(k){ delete reg[k]; delete ui[k]; });
     completed=completed.filter(function(x){ return x!==keuze; });
   }
   bewaar('sd_done',completed); bewaar('sd_registraties',reg);
