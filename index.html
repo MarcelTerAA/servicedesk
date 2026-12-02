@@ -556,6 +556,33 @@ footer.voet{color:var(--zacht)}
 .wv tr.wv-af td{background:var(--groen-licht)}
 .wv-teller{font-size:12px;color:var(--tekst-licht);margin:6px 2px 0}
 .ov-acties{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+
+/* ---------- examendagen (verborgen tot de docent ze openzet) en docentpaneel ---------- */
+.kl-ex1,.kl-ex2,.kl-ex3{--k:#1E2426;--k-d:#1E2426;--k-l:#E9E4DA}
+.examen-kop{display:flex;align-items:center;gap:8px;margin:1.4rem 0 8px}
+.examen-kop .section-label{margin:0}
+.verborgen-chip{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:600;background:#fff;border:1px dashed var(--tekst);border-radius:99px;padding:1px 8px;margin-top:6px}
+#app:has(#view-docent:not([hidden])) .hero{display:none}
+.voet a{color:inherit}
+.dp{border:1.5px solid var(--lijn,#e0e0e0);border-radius:24px;background:#fff;overflow:hidden}
+.dp-kop{background:#E9E4DA;padding:22px 24px 18px}
+.dp-kop h2{font-weight:600;font-size:clamp(20px,4vw,26px)}
+.dp-kop p{font-size:14px;margin-top:4px}
+.dp-body{padding:18px 24px 24px}
+.dp-form{display:grid;gap:10px;max-width:360px}
+.dp-form label{font-size:13px;font-weight:600;display:grid;gap:4px}
+.dp-form input{font:inherit;font-size:14px;padding:8px 10px;border:1px solid var(--rand-mid);border-radius:8px}
+.dp-fout{color:#B3261E;font-size:13px}
+.dp-ok{color:#1B6E3A;font-size:13px}
+.dp-rij{display:flex;flex-wrap:wrap;align-items:center;gap:10px;border:1.5px solid var(--lijn,#e0e0e0);border-radius:14px;padding:12px 14px;margin-bottom:10px}
+.dp-rij .dp-naam{flex:1 1 220px}
+.dp-rij .dp-naam b{display:block;font-size:15px}
+.dp-rij .dp-naam small{color:var(--tekst-licht);font-size:12px}
+.dp-status{font-size:12px;font-weight:700;border-radius:99px;padding:3px 10px}
+.dp-status.open{background:#EAFBF2;color:#1B6E3A;border:1px solid #26C373}
+.dp-status.dicht{background:var(--vlak,#f4f4f4);color:var(--tekst-mid);border:1px solid var(--lijn,#ddd)}
+.dp-uitleg{font-size:13px;color:var(--tekst-mid);margin:6px 0 12px;line-height:1.5}
+.dp-upload{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 </style>
 </head>
 <body>
@@ -570,8 +597,9 @@ footer.voet{color:var(--zacht)}
   </header>
   <div id="view-overview"></div>
   <div id="view-detail" hidden></div>
+  <div id="view-docent" hidden></div>
 </div>
-<footer class="voet">Ter AA · ICT &amp; Design College · oefenmateriaal, geen officieel examen</footer>
+<footer class="voet">Ter AA · ICT &amp; Design College · oefenmateriaal, geen officieel examen · <a href="#docent">🔒 Docent</a></footer>
 <script src="data/dagen.js"></script>
 <script>
 function lees(k, d){ try { return JSON.parse(localStorage.getItem(k)) || d; } catch(e){ return d; } }
@@ -588,13 +616,36 @@ var tools = [
 
 /* De dagen staan in data/dagen.js (DAGEN). Hier worden ze klaargezet:
    elke dag krijgt twee "kanalen": het postvak (e-mail) en de balie. */
-var days = DAGEN.map(function(d){
+function maakDag(d){
   d.type = 'dag';
   d.mail = { id:d.id+'-mail', type:'email', parent:d, start:d.start||480, emails:(d.mails||[]).map(function(m){ return {from:naamNet(m.van), subject:m.onderwerp, aanhef:m.aanhef, body:m.tekst}; }) };
   d.balieKanaal = { id:d.id+'-balie', type:'balie', parent:d, start:d.start||480, meldingenData:(d.balie||[]).map(function(b){ return {person:naamNet(b.naam), vraag:b.vraag}; }) };
   d.kanaal = d.mail.emails.length ? 'mail' : 'balie';
   return d;
-});
+}
+var days = DAGEN.map(maakDag);
+
+/* ---------- examendagen ----------
+   De inhoud staat NIET in deze openbare repo maar in Firebase (collectie sdexamen).
+   Het script onderaan roept zetExamens() aan met de examendagen die de student mag zien
+   (of, voor de ingelogde docent, alle examendagen met verborgen:true/false). */
+var laatsteExamens=null;
+function zetExamens(lijst){
+  laatsteExamens=lijst;
+  var v=document.getElementById('view-detail');
+  var huidig=(!v.hidden && v.dataset.dag) ? hoofd(zoekDag(v.dataset.dag)) : null;
+  var nieuw=days.filter(function(d){ return !d.examen; });
+  lijst.forEach(function(e){
+    var bron=JSON.stringify([e.mails,e.balie,e.intro]);
+    var oud=days.filter(function(d){ return d.examen && d.id===e.id && d._bron===bron; })[0];
+    if(oud){ oud.verborgen=!!e.verborgen; nieuw.push(oud); return; }
+    var d=maakDag({id:e.id, num:e.num||e.id, title:e.title||'Examendag', subtitle:e.subtitle||'Examen', intro:e.intro||'', start:e.start||480, mails:e.mails||[], balie:e.balie||[], open:true});
+    d.examen=true; d.verborgen=!!e.verborgen; d._bron=bron; nieuw.push(d);
+  });
+  if(huidig && huidig.examen && nieuw.indexOf(huidig)===-1) nieuw.push(huidig);
+  days=nieuw;
+  if(!document.getElementById('view-overview').hidden) renderOverview();
+}
 /* "Ginneken, Erik van" -> "Erik van Ginneken" */
 function naamNet(n){ var p=String(n).split(','); return p.length<2 ? n.trim() : (p[1].trim()+' '+p[0].trim()).trim(); }
 function kanalen(day){ return [day.mail, day.balieKanaal].filter(function(k){ return items(k).length; }); }
@@ -791,34 +842,44 @@ function meta(day){
   return d.join(' + ');
 }
 function isOpen(day){ return day.open && totaal(day)>0; }
-function renderOverview(){
-  var pct=Math.round(completed.length/days.length*100);
-  var h='<div class="voortgang-wrap"><div class="voortgang-kop"><b>Voortgang</b><span>'+completed.length+' van '+days.length+' dagen afgerond</span></div><div class="balk"><i style="width:'+pct+'%"></i></div><div class="voortgang-kop" style="font-size:12px"><span>0%</span><span>'+pct+'% voltooid</span></div></div>'+toolsHtml()+'<div class="days-grid">';
-  days.forEach(function(day){
+function dagTegel(day){
     var open=isOpen(day), done=completed.indexOf(day.id)!==-1, n=totaal(day), a=totaalAf(day), demo=day.id==='demo';
     var regel = open ? a+' van '+n+' meldingen geregistreerd · '+meta(day) : 'Volgt binnenkort'+(day.gepland?' · '+day.gepland:'');
-    h+='<button class="day-card '+(demo?'k-demo day-card-portfolio':'k-dag')+' kl-'+day.id+(done?' done':'')+(open?'':' dicht')+'"'+(open?' data-open="'+day.id+'"':' disabled aria-disabled="true"')+'>'+
-      '<span class="tegel"><i class="ti '+(demo?'ti-player-play':open?'ti-headset':'ti-lock')+'" aria-hidden="true"></i></span><span class="day-inhoud" style="display:block">'+
+    var icoon = day.examen ? 'ti-certificate' : demo ? 'ti-player-play' : open ? 'ti-headset' : 'ti-lock';
+    return '<button class="day-card '+(demo?'k-demo day-card-portfolio':'k-dag')+' kl-'+day.id+(done?' done':'')+(open?'':' dicht')+'"'+(open?' data-open="'+day.id+'"':' disabled aria-disabled="true"')+'>'+
+      '<span class="tegel"><i class="ti '+icoon+'" aria-hidden="true"></i></span><span class="day-inhoud" style="display:block">'+
       '<span class="day-num" style="display:block">'+day.num+'</span><span class="day-title" style="display:block">'+day.title+': '+day.subtitle+'</span>'+
       '<span class="day-meta" style="display:block">'+regel+'</span>'+
-      (open?'<span class="mini" style="display:block"><i style="width:'+Math.round(a/n*100)+'%"></i></span>':'')+'</span>'+
+      (open?'<span class="mini" style="display:block"><i style="width:'+Math.round(a/n*100)+'%"></i></span>':'')+
+      (day.verborgen?'<span class="verborgen-chip"><i class="ti ti-eye-off" aria-hidden="true"></i> Verborgen voor studenten</span>':'')+'</span>'+
       (done?'<i class="ti ti-circle-check-filled klaar-vink" aria-label="Afgerond"></i>':'')+'</button>';
-  });
-  document.getElementById('view-overview').innerHTML=h+'</div><div class="opnieuw-rij"><button class="opnieuw-link" data-reset="open"><i class="ti ti-refresh" aria-hidden="true"></i> Opnieuw beginnen…</button></div>';
+}
+function renderOverview(){
+  var gewoon=days.filter(function(d){ return !d.examen; }), examens=days.filter(function(d){ return d.examen; });
+  var klaar=completed.filter(function(id){ return gewoon.some(function(d){ return d.id===id; }); }).length;
+  var pct=Math.round(klaar/gewoon.length*100);
+  var h='<div class="voortgang-wrap"><div class="voortgang-kop"><b>Voortgang</b><span>'+klaar+' van '+gewoon.length+' dagen afgerond</span></div><div class="balk"><i style="width:'+pct+'%"></i></div><div class="voortgang-kop" style="font-size:12px"><span>0%</span><span>'+pct+'% voltooid</span></div></div>'+toolsHtml()+'<div class="days-grid">';
+  h+=gewoon.map(dagTegel).join('')+'</div>';
+  if(examens.length) h+='<div class="examen-kop"><div class="section-label">Examendagen</div></div><div class="days-grid">'+examens.map(dagTegel).join('')+'</div>';
+  document.getElementById('view-overview').innerHTML=h+'<div class="opnieuw-rij"><button class="opnieuw-link" data-reset="open"><i class="ti ti-refresh" aria-hidden="true"></i> Opnieuw beginnen…</button></div>';
 }
 
 /* ---------- detail ---------- */
 function showDetail(id){
   var day=zoekDag(id);
   document.getElementById('view-overview').hidden=true;
+  document.getElementById('view-docent').hidden=true;
   var v=document.getElementById('view-detail'); v.hidden=false;
   renderDetail(day,v);
   window.scrollTo({top:0,behavior:rustig?'auto':'smooth'});
 }
 function goBack(){
   stopTimers();
+  if(location.hash==='#docent') history.replaceState(null,'',location.pathname+location.search);
+  document.getElementById('view-docent').hidden=true;
   document.getElementById('view-detail').hidden=true;
   document.getElementById('view-overview').hidden=false;
+  if(laatsteExamens) zetExamens(laatsteExamens);
   renderOverview();
   window.scrollTo({top:0,behavior:rustig?'auto':'smooth'});
 }
@@ -846,7 +907,7 @@ function renderDetail(day,el){
   var afr=AFRONDING.map(function(a){return '<li><i class="ti ti-check" aria-hidden="true"></i>'+a+'</li>';}).join('');
   var label=isDone?'<i class="ti ti-check" aria-hidden="true"></i> Afgerond!':'<i class="ti ti-circle-check" aria-hidden="true"></i> Markeer als afgerond';
   el.className='k-dag kl-'+day.id;
-  el.innerHTML='<button class="back-btn" data-act="terug"><i class="ti ti-arrow-left" aria-hidden="true"></i> Terug naar overzicht</button><div class="detail-panel"><div class="detail-header"><div class="tag"><i class="ti '+(day.id==='demo'?'ti-player-play':'ti-headset')+'" aria-hidden="true"></i> '+day.num+'</div><h2>'+day.title+': '+day.subtitle+'</h2><p>'+meta(day)+'</p></div><div class="detail-body">'+body+'<div class="afronding-block"><div class="af-title"><i class="ti ti-checklist" aria-hidden="true"></i> Afronding</div><ul class="checklist">'+afr+'</ul></div><button class="done-btn'+(isDone?' is-done':'')+'" data-act="afgerond">'+label+'</button><div><button class="opnieuw-link" data-reset="open" data-dag="'+day.id+'"><i class="ti ti-refresh" aria-hidden="true"></i> Deze dag opnieuw beginnen…</button></div></div></div>';
+  el.innerHTML='<button class="back-btn" data-act="terug"><i class="ti ti-arrow-left" aria-hidden="true"></i> Terug naar overzicht</button><div class="detail-panel"><div class="detail-header"><div class="tag"><i class="ti '+(day.examen?'ti-certificate':day.id==='demo'?'ti-player-play':'ti-headset')+'" aria-hidden="true"></i> '+day.num+'</div><h2>'+day.title+': '+day.subtitle+'</h2><p>'+meta(day)+'</p></div><div class="detail-body">'+body+'<div class="afronding-block"><div class="af-title"><i class="ti ti-checklist" aria-hidden="true"></i> Afronding</div><ul class="checklist">'+afr+'</ul></div><button class="done-btn'+(isDone?' is-done':'')+'" data-act="afgerond">'+label+'</button><div><button class="opnieuw-link" data-reset="open" data-dag="'+day.id+'"><i class="ti ti-refresh" aria-hidden="true"></i> Deze dag opnieuw beginnen…</button></div></div></div>';
   el.dataset.dag=sim.id;
   if(sim.type==='email' && !s(sim.id).gelezen){ s(sim.id).gelezen='vers'; }
   renderSim(sim,{});
@@ -1191,8 +1252,148 @@ document.addEventListener('click',function(e){
 });
 document.addEventListener('keydown',function(e){ if(e.key==='Escape') sluitReset(); });
 
-renderOverview();
+function toonDocent(){
+  stopTimers();
+  document.getElementById('view-overview').hidden=true;
+  document.getElementById('view-detail').hidden=true;
+  document.getElementById('view-docent').hidden=false;
+  if(window.tekenDocent) window.tekenDocent();
+  window.scrollTo({top:0,behavior:'auto'});
+}
+window.addEventListener('hashchange',function(){
+  if(location.hash==='#docent') toonDocent();
+  else if(!document.getElementById('view-docent').hidden) goBack();
+});
 
+renderOverview();
+if(location.hash==='#docent') toonDocent();
+
+</script>
+<script type="module">
+/* Examendagen via Firebase (project veeg-en-deel, zelfde als lesfeedback).
+   sdexamen/status  = { open: { ex1:true|false, ex2:..., ex3:... } }   iedereen mag lezen
+   sdexamen/exN     = { num, title, subtitle, intro, start, mails[], balie[] }  alleen leesbaar als open (of docent) */
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js";
+import { getFirestore, doc, getDoc, setDoc, onSnapshot, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js";
+
+const app = initializeApp({
+  apiKey: "AIzaSyCqrds7EVn1Vm2RyfLFAe5LFALGnnKcLek",
+  authDomain: "veeg-en-deel.firebaseapp.com",
+  projectId: "veeg-en-deel",
+  storageBucket: "veeg-en-deel.firebasestorage.app",
+  messagingSenderId: "1062103866731",
+  appId: "1:1062103866731:web:98dfb187a9c95fee45802e"
+});
+const BEHEERDER_UID = "9Ho2waJCQwYvrWlq9D7zvpAeam52";
+const IDS = ["ex1", "ex2", "ex3"];
+const auth = getAuth(app), fs = getFirestore(app);
+const S = { status: {}, inhoud: {}, docent: false, authKlaar: false, fout: "", melding: "", ronde: 0 };
+const esc = t => String(t ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+async function laad(){
+  const ronde = ++S.ronde, lijst = [];
+  for (const id of IDS){
+    const open = S.status[id] === true;
+    if (!open && !S.docent){ delete S.inhoud[id]; continue; }
+    try {
+      const snap = await getDoc(doc(fs, "sdexamen", id));
+      S.inhoud[id] = snap.exists() ? snap.data() : null;
+      if (snap.exists()) lijst.push({ ...snap.data(), id, verborgen: !open });
+    } catch (e){ S.inhoud[id] = undefined; if (S.docent) S.fout = "Kon " + id + " niet lezen (" + e.code + "). Staan de Firestore-regels voor sdexamen goed?"; }
+  }
+  if (ronde !== S.ronde) return;
+  window.zetExamens(lijst);
+  tekenDocent();
+}
+onSnapshot(doc(fs, "sdexamen", "status"), snap => {
+  S.status = (snap.exists() && snap.data().open) || {};
+  laad();
+}, e => { S.fout = "Kon de status van de examendagen niet lezen (" + e.code + "). Staan de Firestore-regels voor sdexamen goed?"; tekenDocent(); });
+onAuthStateChanged(auth, u => {
+  S.authKlaar = true;
+  S.docent = !!u && u.uid === BEHEERDER_UID;
+  laad();
+  tekenDocent();
+});
+
+function rijHtml(id){
+  const d = S.inhoud[id], open = S.status[id] === true;
+  const naam = d ? d.num : "Examendag " + id.slice(2);
+  const info = d ? (d.mails || []).length + " e-mails + " + (d.balie || []).length + " aan de balie" + (d.subtitle ? " · " + d.subtitle : "")
+             : d === null ? "Nog geen inhoud geüpload" : "Inhoud onbekend";
+  return `<div class="dp-rij"><div class="dp-naam"><b>${esc(naam)}</b><small>${esc(info)}</small></div>
+    <span class="dp-status ${open ? "open" : "dicht"}">${open ? "Zichtbaar voor studenten" : "Verborgen"}</span>
+    <button class="knop" data-dp="wissel" data-id="${id}" ${d ? "" : "disabled"}>${open ? '<i class="ti ti-eye-off" aria-hidden="true"></i> Verbergen' : '<i class="ti ti-eye" aria-hidden="true"></i> Zichtbaar maken'}</button>
+    ${d ? `<button class="knop" data-open="${id}"><i class="ti ti-search" aria-hidden="true"></i> Bekijken</button>` : ""}</div>`;
+}
+function tekenDocent(){
+  const el = document.getElementById("view-docent");
+  if (!el || el.hidden) return;
+  let body;
+  if (!S.authKlaar) body = "<p>Laden…</p>";
+  else if (!S.docent){
+    body = `<p class="dp-uitleg">Log in met het beheerdersaccount (hetzelfde als bij Veeg &amp; Deel en de lesfeedback).</p>
+      <form class="dp-form" id="dp-login"><label>E-mailadres<input type="email" id="dp-email" autocomplete="username" required></label>
+      <label>Wachtwoord<input type="password" id="dp-ww" autocomplete="current-password" required></label>
+      <button class="knop stempel-knop" type="submit"><i class="ti ti-login" aria-hidden="true"></i> Inloggen</button>
+      ${S.fout ? `<p class="dp-fout">${esc(S.fout)}</p>` : ""}</form>`;
+  } else {
+    body = `<p class="dp-uitleg">Zet een examendag op <b>zichtbaar</b> op het moment dat het examen begint, en daarna weer op <b>verborgen</b>. Studenten zien de tegel direct verschijnen of verdwijnen, zonder te verversen. Een student die al in een examendag werkt, kan die afmaken. Examendag 1 en 2 horen bij elkaar (doorlopende meldingen); examendag 3 is de herkansing.</p>
+      ${IDS.map(rijHtml).join("")}
+      <div class="dp-ok" role="status">${esc(S.melding)}</div>${S.fout ? `<p class="dp-fout">${esc(S.fout)}</p>` : ""}
+      <div class="section-label" style="margin-top:22px">Inhoud uploaden</div>
+      <p class="dp-uitleg">Kies het bestand <b>servicedesk-examendagen.json</b> (staat alleen op jouw computer). De meldingen gaan naar Firebase en staan niet in de openbare repo. Uploaden overschrijft de bestaande inhoud, maar verandert niets aan zichtbaar/verborgen.</p>
+      <div class="dp-upload"><input type="file" id="dp-bestand" accept=".json,application/json"><button class="knop" data-dp="upload"><i class="ti ti-upload" aria-hidden="true"></i> Uploaden</button></div>
+      <div class="acties" style="margin-top:20px"><button class="knop" data-dp="alles-dicht"><i class="ti ti-eye-off" aria-hidden="true"></i> Alle examendagen verbergen</button><button class="knop" data-dp="uitloggen"><i class="ti ti-logout" aria-hidden="true"></i> Uitloggen</button></div>`;
+  }
+  el.innerHTML = `<button class="back-btn" data-act="terug"><i class="ti ti-arrow-left" aria-hidden="true"></i> Terug naar overzicht</button>
+    <div class="dp"><div class="dp-kop"><div class="tag"><i class="ti ti-lock" aria-hidden="true"></i> Docent</div><h2>Examendagen beheren</h2><p>Zet examendagen open of dicht voor studenten.</p></div><div class="dp-body">${body}</div></div>`;
+}
+window.tekenDocent = tekenDocent;
+
+async function zet(open){
+  S.fout = ""; S.melding = "";
+  try { await setDoc(doc(fs, "sdexamen", "status"), { open, bijgewerkt: serverTimestamp() }, { merge: true }); }
+  catch (e){ S.fout = "Opslaan lukte niet (" + e.code + ")."; tekenDocent(); }
+}
+async function upload(){
+  S.fout = ""; S.melding = "";
+  const f = document.getElementById("dp-bestand").files[0];
+  if (!f){ S.fout = "Kies eerst het bestand servicedesk-examendagen.json."; tekenDocent(); return; }
+  let data;
+  try { data = JSON.parse(await f.text()); } catch (e){ S.fout = "Dit is geen geldig JSON-bestand."; tekenDocent(); return; }
+  const lijst = (data && data.examens) || [];
+  const goed = lijst.filter(e => IDS.includes(e.id) && Array.isArray(e.mails) && Array.isArray(e.balie));
+  if (!goed.length){ S.fout = "Geen examendagen gevonden. Verwacht: { examens: [ { id: 'ex1', mails: [...], balie: [...] } ] }."; tekenDocent(); return; }
+  const batch = writeBatch(fs);
+  goed.forEach(e => batch.set(doc(fs, "sdexamen", e.id), {
+    num: String(e.num || e.id), title: String(e.title || ""), subtitle: String(e.subtitle || ""), intro: String(e.intro || ""), start: Number(e.start) || 480,
+    mails: e.mails.map(m => ({ van: String(m.van), onderwerp: String(m.onderwerp), aanhef: String(m.aanhef || ""), tekst: String(m.tekst) })),
+    balie: e.balie.map(b => ({ naam: String(b.naam), vraag: String(b.vraag) })),
+    bijgewerkt: serverTimestamp()
+  }));
+  try { await batch.commit(); S.melding = "Geüpload: " + goed.map(e => e.num || e.id).join(", ") + "."; await laad(); }
+  catch (e){ S.fout = "Uploaden lukte niet (" + e.code + "). Staan de Firestore-regels voor sdexamen goed?"; }
+  tekenDocent();
+}
+document.addEventListener("submit", async e => {
+  if (e.target.id !== "dp-login") return;
+  e.preventDefault(); S.fout = "";
+  try {
+    const r = await signInWithEmailAndPassword(auth, document.getElementById("dp-email").value.trim(), document.getElementById("dp-ww").value);
+    if (r.user.uid !== BEHEERDER_UID){ S.fout = "Dit account is geen beheerder."; await signOut(auth); }
+  } catch (err){ S.fout = "Inloggen lukte niet. Controleer je e-mailadres en wachtwoord."; }
+  tekenDocent();
+});
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-dp]"); if (!b) return;
+  const a = b.dataset.dp;
+  if (a === "wissel") zet({ [b.dataset.id]: S.status[b.dataset.id] !== true });
+  if (a === "alles-dicht") zet(Object.fromEntries(IDS.map(id => [id, false])));
+  if (a === "upload") upload();
+  if (a === "uitloggen"){ S.fout = ""; S.melding = ""; signOut(auth); }
+});
 </script>
 <script src="colofon.js"></script>
 </body>
